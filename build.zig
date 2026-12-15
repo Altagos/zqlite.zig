@@ -1,4 +1,5 @@
 const std = @import("std");
+const Translator = @import("translate_c").Translator;
 
 pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
@@ -11,17 +12,15 @@ pub fn build(b: *std.Build) !void {
 
     const lib_path = b.path("lib");
 
-    const translate_c = b.addTranslateC(.{
-        .root_source_file = if (system_sqlite3)
+    const translate_c: Translator = .init(b, b.dependency("translate_c", .{}), .{
+        .c_source_file = if (system_sqlite3)
             b.addWriteFiles().add("zqlite_sqlite3.h", "#include <sqlite3.h>\n")
         else
             b.path("lib/sqlite3.h"),
         .target = target,
         .optimize = optimize,
+        .link_system_libs = if (system_sqlite3) &.{.{ .name = "sqlite3" }} else &.{},
     });
-    if (system_sqlite3) {
-        translate_c.linkSystemLibrary("sqlite3", .{});
-    }
 
     const mod_zqlite = b.addModule("zqlite", .{
         .root_source_file = b.path("src/zqlite.zig"),
@@ -31,7 +30,7 @@ pub fn build(b: *std.Build) !void {
         .imports = &.{
             .{
                 .name = "c",
-                .module = translate_c.createModule(),
+                .module = translate_c.mod,
             },
         },
     });
